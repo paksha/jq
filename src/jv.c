@@ -1043,8 +1043,10 @@ jv jv_array_concat(jv a, jv b) {
 
   int offset = jvp_array_offset(a);
   int start = offset + alen;
-  if (blen - 1 > (INT_MAX >> 2) - start) {
-    // Appending can reset the offset before reaching the index limit.
+  // Use append's existing checks and growth when the batch is too large.
+  if (blen - 1 > (INT_MAX >> 2) - start ||
+      (size_t)ARRAY_SIZE_ROUND_UP(alen + blen) >
+        (SIZE_MAX - sizeof(jvp_array)) / sizeof(jv)) {
     jv_array_foreach(b, i, elem) {
       a = jv_array_append(a, elem);
       if (!jv_is_valid(a)) break;
