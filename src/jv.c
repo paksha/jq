@@ -1035,11 +1035,48 @@ jv jv_array_concat(jv a, jv b) {
   assert(JVP_HAS_KIND(a, JV_KIND_ARRAY));
   assert(JVP_HAS_KIND(b, JV_KIND_ARRAY));
 
-  // FIXME: could be faster
-  jv_array_foreach(b, i, elem) {
-    a = jv_array_append(a, elem);
-    if (!jv_is_valid(a)) break;
+  int alen = jvp_array_length(a), blen = jvp_array_length(b);
+  if (blen == 0) {
+    jv_free(b);
+    return a;
   }
+
+  int offset = jvp_array_offset(a);
+  int start = offset + alen;
+  // Use append's existing checks and growth when the batch is too large.
+  if (blen - 1 > (INT_MAX >> 2) - start ||
+      (size_t)ARRAY_SIZE_ROUND_UP(alen + blen) >
+        (SIZE_MAX - sizeof(jvp_array)) / sizeof(jv)) {
+    jv_array_foreach(b, i, elem) {
+      a = jv_array_append(a, elem);
+      if (!jv_is_valid(a)) break;
+    }
+    jv_free(b);
+    return a;
+  }
+
+  jvp_array* dst = jvp_array_ptr(a);
+  int end = start + blen;
+  if (end > dst->alloc_length || !jvp_refcnt_unshared(a.u.ptr)) {
+    jv new_a = jvp_array_new(ARRAY_SIZE_ROUND_UP(alen + blen));
+    jvp_array* new_dst = jvp_array_ptr(new_a);
+    for (int i = 0; i < alen; i++)
+      new_dst->elements[i] = jv_copy(dst->elements[offset + i]);
+    jv_free(a);
+    a = new_a;
+    dst = new_dst;
+    start = alen;
+    end = alen + blen;
+  } else {
+    for (int i = start; i < end && i < dst->length; i++)
+      jv_free(dst->elements[i]);
+  }
+
+  const jv* src = jvp_array_ptr(b)->elements + jvp_array_offset(b);
+  for (int i = 0; i < blen; i++)
+    dst->elements[start + i] = jv_copy(src[i]);
+  dst->length = imax(dst->length, end);
+  a.size = alen + blen;
   jv_free(b);
   return a;
 }

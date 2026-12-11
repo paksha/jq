@@ -706,6 +706,18 @@ static void jv_test(void) {
     jv_free(a);
   }
 
+  {
+    jv a = jv_parse("[0,{\"x\":[1]},\"hidden\",3]");
+    jv b = jv_array_slice(jv_copy(a), 2, 4);
+    jv joined = jv_array_concat(jv_array_slice(jv_copy(a), 1, 2), b);
+    assert(jv_equal(joined, jv_parse("[{\"x\":[1]},\"hidden\",3]")));
+    assert(jv_equal(jv_copy(a), jv_parse("[0,{\"x\":[1]},\"hidden\",3]")));
+
+    jv slice = jv_array_slice(a, 1, 2);
+    joined = jv_array_concat(slice, jv_parse("[false]"));
+    joined = jv_array_concat(joined, jv_array());
+    assert(jv_equal(joined, jv_parse("[{\"x\":[1]},false]")));
+  }
 
   /// Strings
   {
